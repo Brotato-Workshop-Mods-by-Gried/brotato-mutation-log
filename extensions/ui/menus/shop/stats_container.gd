@@ -13,6 +13,9 @@ const MML_STRIKE_THICKNESS := 4.0  # px; the game uses 3.0 for its own mutation 
 const MML_STRIKE_ALPHA := 0.5       # 0 = invisible, 1 = solid; keeps the struck-through text readable
 const MML_STRIKE_BORDER_WIDTH := 1  # px, 0 = no border
 const MML_STRIKE_BORDER_COLOR := Color(0.3, 0.3, 0.3, 0.95)  # thin dark-gray outline around the line
+const MML_BADGE_SIZE := 16                                 # px, red "new mutations" dot
+const MML_BADGE_COLOR := Color(0.9, 0.12, 0.12)
+const MML_BADGE_BORDER_COLOR := Color(0.12, 0.08, 0.08, 0.9)
 
 var _mml_tab_button: Button = null
 var _mml_panel: ScrollContainer = null
@@ -23,6 +26,12 @@ var _mml_dirty: bool = true
 var _mml_scroll_remainder: float = 0.0
 # Co-op: the mutations-only StatsContainer this (Secondary) container added to its carousel.
 var _mml_companion = null
+# Red "new mutations" dot: on the Mutations tab (solo) ...
+var _mml_badge: Control = null
+# ... or, in co-op, on the carousel's right arrow (set on the Secondary container).
+var _mml_carousel = null
+var _mml_carousel_page_index: int = -1
+var _mml_arrow_badge: Control = null
 
 
 func _ready() -> void:
@@ -35,6 +44,8 @@ func _ready() -> void:
 
 	if RunData.has_signal("mml_mutation_logged"):
 		var _err = RunData.connect("mml_mutation_logged", self, "_mml_on_mutation_logged")
+	if RunData.has_signal("mml_seen_changed"):
+		var _err2 = RunData.connect("mml_seen_changed", self, "_mml_on_seen_changed")
 
 	# Re-apply in case the scene asked for a tab before we existed.
 	update_tab(focused_tab)
@@ -74,6 +85,8 @@ func _mml_build_ui() -> void:
 	_mml_tab_button.rect_min_size = Vector2(52, 0)
 	_mml_tab_button.hint_tooltip = "Mutations"
 	_buttons_container.add_child(_mml_tab_button)
+	_mml_badge = _mml_make_badge()
+	_mml_tab_button.add_child(_mml_badge)
 	var _err = _mml_tab_button.connect("pressed", self, "_mml_on_tab_pressed")
 
 	_mml_panel = ScrollContainer.new()
@@ -110,6 +123,7 @@ func update_tab(tab: int) -> void:
 		_set_flat(_mml_tab_button, false)
 		set_process(false)
 		.update_tab(tab)
+		_mml_sync_seen()
 		return
 
 	var focus_owner = get_focus_owner()
@@ -130,6 +144,7 @@ func update_tab(tab: int) -> void:
 		_mml_refresh()
 
 	set_focus_neighbours()
+	_mml_sync_seen()
 
 
 func _input(event: InputEvent) -> void:
@@ -208,6 +223,7 @@ func update_player_stats(player_index: int) -> void:
 		_mml_refresh()
 	else:
 		_mml_dirty = true
+	_mml_sync_seen()
 
 
 func _mml_on_mutation_logged(player_index: int) -> void:
@@ -216,6 +232,72 @@ func _mml_on_mutation_logged(player_index: int) -> void:
 	_mml_dirty = true
 	if _mml_panel != null and _mml_panel.visible:
 		_mml_refresh()
+	_mml_sync_seen()
+
+
+# --- "New mutations" dot -----------------------------------------------------
+
+func _notification(what: int) -> void:
+	# Also runs when a parent (screen, carousel page) is shown or hidden.
+	if what == NOTIFICATION_VISIBILITY_CHANGED and _mml_panel != null:
+		call_deferred("_mml_sync_seen")
+
+
+func _mml_panel_on_screen() -> bool:
+	return _mml_panel != null and is_instance_valid(_mml_panel) and _mml_panel.is_visible_in_tree()
+
+
+# The list counts as seen whenever it is actually on screen.
+func _mml_sync_seen() -> void:
+	if _mml_panel == null or not is_instance_valid(self) or not is_inside_tree():
+		return
+	if _mml_panel_on_screen():
+		RunData.mml_mark_seen(_mml_player_index)  # emits mml_seen_changed if anything was new
+	_mml_update_badges()
+
+
+func _mml_on_seen_changed(player_index: int) -> void:
+	if player_index == _mml_player_index:
+		_mml_update_badges()
+
+
+func _mml_update_badges() -> void:
+	var unseen: bool = RunData.mml_get_unseen_count(_mml_player_index) > 0
+	if _mml_badge != null and is_instance_valid(_mml_badge):
+		_mml_badge.visible = unseen and show_buttons and not _mml_panel_on_screen()
+	if _mml_arrow_badge != null and is_instance_valid(_mml_arrow_badge) and _mml_carousel != null and is_instance_valid(_mml_carousel):
+		_mml_arrow_badge.visible = unseen and _mml_carousel.index != _mml_carousel_page_index
+
+
+func _mml_on_carousel_index_changed(_index: int) -> void:
+	if _mml_companion != null and is_instance_valid(_mml_companion):
+		_mml_companion.call_deferred("_mml_sync_seen")
+	call_deferred("_mml_update_badges")
+
+
+# Small red circle with a dark outline, sitting on the parent's top-right corner.
+func _mml_make_badge() -> Control:
+	var style := StyleBoxFlat.new()
+	style.bg_color = MML_BADGE_COLOR
+	style.border_color = MML_BADGE_BORDER_COLOR
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(MML_BADGE_SIZE / 2)
+	style.anti_aliasing = true
+
+	var badge := Panel.new()
+	badge.name = "MMLNewBadge"
+	badge.add_stylebox_override("panel", style)
+	badge.mouse_filter = MOUSE_FILTER_IGNORE
+	badge.anchor_left = 1.0
+	badge.anchor_right = 1.0
+	badge.anchor_top = 0.0
+	badge.anchor_bottom = 0.0
+	badge.margin_left = -MML_BADGE_SIZE * 0.75
+	badge.margin_right = MML_BADGE_SIZE * 0.25
+	badge.margin_top = -MML_BADGE_SIZE * 0.25
+	badge.margin_bottom = MML_BADGE_SIZE * 0.75
+	badge.visible = false
+	return badge
 
 
 # --- Co-op carousel page -----------------------------------------------------
@@ -292,8 +374,16 @@ func _mml_try_attach_to_carousel() -> void:
 	_mml_companion = panel
 	panel.update_player_stats(_mml_player_index)
 
+	_mml_carousel = carousel
+	_mml_carousel_page_index = page.get_index()
+	_mml_arrow_badge = _mml_make_badge()
+	carousel.arrow_right.add_child(_mml_arrow_badge)
+	if not carousel.is_connected("index_changed", self, "_mml_on_carousel_index_changed"):
+		var _err = carousel.connect("index_changed", self, "_mml_on_carousel_index_changed")
+
 	# Re-run the carousel's index setter: hides the new page, updates the arrows.
 	carousel.index = carousel.index
+	_mml_update_badges()
 
 
 # --- List rendering ----------------------------------------------------------

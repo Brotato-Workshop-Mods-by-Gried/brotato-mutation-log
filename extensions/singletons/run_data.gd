@@ -15,11 +15,15 @@ extends "res://singletons/run_data.gd"
 #   effect_sign int    Effect.Sign of that effect (POSITIVE / NEGATIVE / ...), -1 if none
 
 signal mml_mutation_logged(player_index)
+signal mml_seen_changed(player_index)
 
 const MML_STATE_KEY := "mml_mutation_log"
+const MML_SEEN_STATE_KEY := "mml_seen_counts"
 const MML_TUMOR_ICON := "res://items/all/04_primal_dread/tumor/tumor_icon.png"
 
 var mml_mutation_log: Array = [[], [], [], []]
+# How many log entries each player has already looked at (drives the red "new" dot).
+var mml_seen_counts: Array = [0, 0, 0, 0]
 var _mml_trigger: String = ""
 var _mml_pending = null
 
@@ -30,16 +34,34 @@ func mml_get_log(player_index: int) -> Array:
 	return mml_mutation_log[player_index]
 
 
+func mml_get_unseen_count(player_index: int) -> int:
+	if player_index < 0 or player_index >= mml_seen_counts.size():
+		return 0
+	return int(max(0, mml_get_log(player_index).size() - int(mml_seen_counts[player_index])))
+
+
+func mml_mark_seen(player_index: int) -> void:
+	if player_index < 0 or player_index >= mml_seen_counts.size():
+		return
+	var size: int = mml_get_log(player_index).size()
+	if int(mml_seen_counts[player_index]) == size:
+		return
+	mml_seen_counts[player_index] = size
+	emit_signal("mml_seen_changed", player_index)
+
+
 # --- Run lifecycle -----------------------------------------------------------
 
 func reset(restart: bool = false) -> void:
 	.reset(restart)
 	mml_mutation_log = [[], [], [], []]
+	mml_seen_counts = [0, 0, 0, 0]
 
 
 func get_state() -> Dictionary:
 	var state: Dictionary = .get_state()
 	state[MML_STATE_KEY] = mml_mutation_log.duplicate(true)
+	state[MML_SEEN_STATE_KEY] = mml_seen_counts.duplicate()
 	return state
 
 
@@ -56,6 +78,15 @@ func resume_from_state(state: Dictionary) -> void:
 						e["wave"] = int(e.get("wave", 0))  # JSON turns ints into floats
 						e["effect_sign"] = int(e.get("effect_sign", -1))
 						mml_mutation_log[i].push_back(e)
+
+	mml_seen_counts = [0, 0, 0, 0]
+	var saved_seen = state.get(MML_SEEN_STATE_KEY, null)
+	for i in mml_seen_counts.size():
+		if saved_seen is Array and i < saved_seen.size():
+			mml_seen_counts[i] = int(saved_seen[i])
+		else:
+			# Save from before 1.0.4: treat everything already logged as seen.
+			mml_seen_counts[i] = mml_mutation_log[i].size()
 
 
 # --- Trigger context ---------------------------------------------------------

@@ -14,6 +14,10 @@ Each mutation of the run is listed, newest first:
 Effect lines use the game's positive / negative colors from the settings
 (green for e.g. "+2 Range", red for e.g. "-10% Damage").
 
+A red dot marks new mutations you haven't looked at yet: on the Mutations
+tab (solo) or on the carousel's right arrow (co-op, per player). It disappears
+as soon as the list has been on screen; this is saved with the run.
+
 Each row shows the wave and the trigger (End of wave / Bought / Crate).
 Rows from the current wave are tagged NEW. The log is saved with the run,
 so it survives quitting and resuming, and "retry wave" rolls it back too.
