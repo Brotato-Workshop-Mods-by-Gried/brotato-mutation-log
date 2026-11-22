@@ -13,6 +13,9 @@ const MML_TAB_ICON_PADDING := 3  # px between the flask and the tab button's edg
 const MML_TAB_MIN_FONT_SIZE := 16  # Primary / Secondary never shrink below this when auto-fitting
 const MML_FONT := "res://resources/fonts/actual/base/font_22.tres"
 const MML_ROW_ICON_SIZE := 40
+const MML_ICON_COLUMN_WIDTH := 64   # fixed so the text of all rows lines up
+const MML_SMALL_FONT_SIZE := 16     # "Mutated" / "Copied" under the icons
+const MML_GRAY := Color(0.6, 0.6, 0.6)
 const MML_STICK_SCROLL_SPEED := 900.0
 const MML_STRIKE_THICKNESS := 4.0  # px; the game uses 3.0 for its own mutation strike-through
 const MML_STRIKE_ALPHA := 0.5       # 0 = invisible, 1 = solid; keeps the struck-through text readable
@@ -29,6 +32,7 @@ var _mml_fit_base_font: Font = null
 var _mml_panel: ScrollContainer = null
 var _mml_list: VBoxContainer = null
 var _mml_font: Font = null
+var _mml_small_font: Font = null
 var _mml_player_index: int = 0
 var _mml_dirty: bool = true
 var _mml_scroll_remainder: float = 0.0
@@ -496,16 +500,7 @@ func _mml_make_row(entry: Dictionary) -> Control:
 	row.mouse_filter = MOUSE_FILTER_PASS
 
 	var kind: String = str(entry.get("kind", ""))
-	var icon_path: String = entry.get("new_icon", "") if kind == "tier" else entry.get("item_icon", "")
-	var icon := TextureRect.new()
-	icon.rect_min_size = Vector2(MML_ROW_ICON_SIZE, MML_ROW_ICON_SIZE)
-	icon.expand = true
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.size_flags_vertical = SIZE_SHRINK_CENTER
-	icon.mouse_filter = MOUSE_FILTER_IGNORE
-	if icon_path != "" and ResourceLoader.exists(icon_path):
-		icon.texture = load(icon_path)
-	row.add_child(icon)
+	row.add_child(_mml_make_icon_column(entry, kind))
 
 	var text_box := VBoxContainer.new()
 	text_box.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -528,7 +523,115 @@ func _mml_make_row(entry: Dictionary) -> Control:
 			effect_label.rect_clip_content = false
 			var _err = effect_label.connect("resized", self, "_mml_draw_strikethrough", [effect_label])
 			call_deferred("_mml_draw_strikethrough", effect_label)
+
+	# "Copied at 34% · Cog: +4 Engineering" (scale and source of the copied effect).
+	if kind == "copied":
+		var copy_line := _mml_copy_text(entry)
+		if copy_line != "":
+			text_box.add_child(_mml_make_label(copy_line))
+
+	# Before -> now of the Tumor line the copied effect merged into.
+	if kind == "copied":
+		var tumor_line := _mml_tumor_compare_text(entry)
+		if tumor_line != "":
+			text_box.add_child(_mml_make_label(tumor_line))
 	return row
+
+
+# Left side of a row. "Tumor gained" entries with a known source show
+#   [item that mutated]  Mutated
+#          ↓
+#   [item copied from]   Copied
+# every other entry shows a single icon. The column has a fixed width so the
+# text of all rows lines up.
+func _mml_make_icon_column(entry: Dictionary, kind: String) -> Control:
+	var column := VBoxContainer.new()
+	column.rect_min_size.x = MML_ICON_COLUMN_WIDTH
+	column.size_flags_vertical = SIZE_SHRINK_CENTER
+	column.alignment = BoxContainer.ALIGN_CENTER
+	column.add_constant_override("separation", 2)
+	column.mouse_filter = MOUSE_FILTER_IGNORE
+
+	var source_icon := str(entry.get("source_icon", ""))
+	if kind == "copied" and source_icon != "":
+		column.add_child(_mml_make_icon(str(entry.get("item_icon", ""))))
+		column.add_child(_mml_make_small_label("Mutated"))
+		var arrow := MMLDownArrow.new()
+		arrow.rect_min_size = Vector2(MML_ICON_COLUMN_WIDTH, 18)
+		arrow.mouse_filter = MOUSE_FILTER_IGNORE
+		column.add_child(arrow)
+		column.add_child(_mml_make_icon(source_icon))
+		column.add_child(_mml_make_small_label("Copied"))
+	else:
+		var icon_path: String = entry.get("new_icon", "") if kind == "tier" else entry.get("item_icon", "")
+		column.add_child(_mml_make_icon(icon_path))
+	return column
+
+
+func _mml_make_icon(icon_path: String) -> TextureRect:
+	var icon := TextureRect.new()
+	icon.rect_min_size = Vector2(MML_ROW_ICON_SIZE, MML_ROW_ICON_SIZE)
+	icon.expand = true
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	if icon_path != "" and ResourceLoader.exists(icon_path):
+		icon.texture = load(icon_path)
+	return icon
+
+
+func _mml_make_small_label(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.align = Label.ALIGN_CENTER
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	label.add_color_override("font_color", MML_GRAY)
+	if _mml_small_font == null and _mml_font is DynamicFont:
+		_mml_small_font = _mml_font.duplicate()
+		_mml_small_font.size = MML_SMALL_FONT_SIZE
+	if _mml_small_font != null:
+		label.add_font_override("font", _mml_small_font)
+	return label
+
+
+# Down arrow between the two icons, drawn so it doesn't depend on a font glyph.
+class MMLDownArrow extends Control:
+	func _draw() -> void:
+		var color := Color(0.63, 0.63, 0.63)
+		var cx: float = rect_size.x / 2.0
+		var tip: float = rect_size.y
+		draw_line(Vector2(cx, 0), Vector2(cx, tip - 6), color, 3.0)
+		draw_colored_polygon(PoolVector2Array([Vector2(cx - 7, tip - 8), Vector2(cx + 7, tip - 8), Vector2(cx, tip)]), color)
+
+
+# "Copied at 34% · Cog: +4 Engineering" in gray; just "Copied at 34%" when the
+# source item couldn't be identified; empty for entries logged before 1.0.5.
+func _mml_copy_text(entry: Dictionary) -> String:
+	var copy_scale := int(entry.get("copy_scale", -1))
+	if copy_scale < 0:
+		return ""
+	var text := "Copied at %d%%" % copy_scale
+	var source_name := str(entry.get("source_name", ""))
+	if source_name != "":
+		text += " · " + tr(source_name)
+		var source_effect := _mml_strip_color_tags(str(entry.get("source_effect", "")))
+		if source_effect != "":
+			text += ": " + source_effect
+	return "[color=#999999]%s[/color]" % text
+
+
+# "Tumor: +2 Range → +3 Range" (old total gray, new total in green / red), or
+# "(new on Tumor)" when the Tumor didn't have that effect yet. Empty for entries
+# logged before 1.0.4 (no before / after recorded).
+func _mml_tumor_compare_text(entry: Dictionary) -> String:
+	var after := str(entry.get("tumor_after", ""))
+	if after == "":
+		return ""
+	var tumor_name := tr("ITEM_TUMOR")
+	var before := str(entry.get("tumor_before", ""))
+	if before == "":
+		return "[color=#999999](new on %s)[/color]" % tumor_name
+	var now := _mml_color_effect(after, int(entry.get("tumor_after_sign", -1)))
+	return "[color=#999999]%s: %s →[/color] %s" % [tumor_name, _mml_strip_color_tags(before), now]
 
 
 func _mml_entry_text(entry: Dictionary) -> String:

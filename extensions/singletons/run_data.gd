@@ -13,6 +13,13 @@ extends "res://singletons/run_data.gd"
 #   new_icon   String  (tier) icon path of the replacement item
 #   effect     String  bbcode text of the removed / copied effect
 #   effect_sign int    Effect.Sign of that effect (POSITIVE / NEGATIVE / ...), -1 if none
+#   tumor_before String (copied) the Tumor's matching line before the merge, "" if the effect is new on it
+#   tumor_after  String (copied) the Tumor's matching line after the merge
+#   tumor_after_sign int Effect.Sign of tumor_after
+#   copy_scale   int     (copied) mutation scale in %, applied to the copied value; -1 if unknown
+#   source_name  String  (copied) translation key of the item the effect was copied from
+#   source_icon  String  (copied) icon path of that item
+#   source_effect String (copied) that item's original effect text
 
 signal mml_mutation_logged(player_index)
 signal mml_seen_changed(player_index)
@@ -77,6 +84,8 @@ func resume_from_state(state: Dictionary) -> void:
 						var e: Dictionary = entry.duplicate(true)
 						e["wave"] = int(e.get("wave", 0))  # JSON turns ints into floats
 						e["effect_sign"] = int(e.get("effect_sign", -1))
+						e["tumor_after_sign"] = int(e.get("tumor_after_sign", -1))
+						e["copy_scale"] = int(e.get("copy_scale", -1))
 						mml_mutation_log[i].push_back(e)
 
 	mml_seen_counts = [0, 0, 0, 0]
@@ -144,7 +153,7 @@ func mutate_item(item_to_mutate: ItemParentData, player_index: int):
 	var source_removed: int = item_to_mutate.mutation_removed_effects.size()
 
 	var outer_pending = _mml_pending
-	_mml_pending = {"tumor_called": false, "copied": "", "copied_sign": -1}
+	_mml_pending = {"tumor_called": false, "copied": "", "copied_sign": -1, "tumor_before": "", "tumor_after": "", "tumor_after_sign": -1, "copy_scale": -1, "source_name": "", "source_icon": "", "source_effect": ""}
 
 	var result = .mutate_item(item_to_mutate, player_index)
 
@@ -171,6 +180,13 @@ func mutate_item(item_to_mutate: ItemParentData, player_index: int):
 		entry.kind = "copied"
 		entry.effect = pending.copied
 		entry.effect_sign = pending.copied_sign
+		entry.tumor_before = pending.tumor_before
+		entry.tumor_after = pending.tumor_after
+		entry.tumor_after_sign = pending.tumor_after_sign
+		entry.copy_scale = pending.copy_scale
+		entry.source_name = pending.source_name
+		entry.source_icon = pending.source_icon
+		entry.source_effect = pending.source_effect
 	else:
 		entry.kind = "tumor_only"
 
@@ -191,7 +207,93 @@ func _add_mutation_to_tumor(copied_effect: Effect, player_index: int, dlc_data) 
 		entry.kind = "tumor_only"
 		_mml_push(entry, player_index)
 
-	return ._add_mutation_to_tumor(copied_effect, player_index, dlc_data)
+	# Before -> now: the Tumor's line the copied effect merges into (the game
+	# adds the values up, e.g. +2 Range and +1 Range become +3 Range).
+	var before: Effect = null
+	if _mml_pending != null and copied_effect != null:
+		before = _mml_find_tumor_line(copied_effect, player_index, dlc_data)
+		_mml_pending.tumor_before = _mml_effect_text(before, player_index) if before != null else ""
+
+		# Scale and source. Evolution hasn't changed yet at this point (the -1 is
+		# added inside the call below), so this is the same scale the game used
+		# when it copied the effect in mutant_item().
+		var scale: float = _mml_copy_scale(copied_effect, player_index, dlc_data)
+		if scale >= 0.0:
+			_mml_pending.copy_scale = int(round(scale * 100.0))
+		var source: Array = _mml_find_copy_source(copied_effect, scale, player_index, dlc_data)
+		if not source.empty():
+			_mml_pending.source_name = source[0].name
+			_mml_pending.source_icon = _mml_icon_path(source[0])
+			_mml_pending.source_effect = _mml_effect_text(source[1], player_index)
+
+	var new_tumor = ._add_mutation_to_tumor(copied_effect, player_index, dlc_data)
+
+	if _mml_pending != null and copied_effect != null:
+		var after: Effect = _mml_find_tumor_line(copied_effect, player_index, dlc_data)
+		if after != null:
+			_mml_pending.tumor_after = _mml_effect_text(after, player_index)
+			_mml_pending.tumor_after_sign = _mml_effect_sign(after, player_index)
+
+	return new_tumor
+
+
+# Same rules as the DLC's _scale_copied_effect(): value 0 and "unscaled" keys
+# are copied at 100%, everything else at get_mutation_scale().
+func _mml_copy_scale(effect: Effect, player_index: int, dlc_data) -> float:
+	if dlc_data == null or not dlc_data.has_method("get_mutation_scale"):
+		return -1.0
+	if effect.value == 0:
+		return 1.0
+	var unscaled = dlc_data.get("mutation_unscaled_keys")
+	if unscaled is Array and (unscaled.has(effect.key_hash) or unscaled.has(effect.custom_key_hash)):
+		return 1.0
+	return dlc_data.get_mutation_scale(player_index)
+
+
+# The game doesn't remember where a copied effect came from, so look for the
+# item effect it is a copy of: [item, effect], or [] if none is found.
+# The copy is marked added_by_mutation, which the game's merge check compares,
+# so compare against a probe with that flag cleared. If several items match,
+# prefer the one whose value, scaled, gives exactly the copied value.
+func _mml_find_copy_source(copied: Effect, scale: float, player_index: int, dlc_data) -> Array:
+	if dlc_data == null or not dlc_data.has_method("_can_merge_tumor_effects"):
+		return []
+	var probe: Effect = copied.duplicate()
+	probe.added_by_mutation = false
+
+	var first_match := []
+	for item in get_player_items(player_index):
+		if dlc_data.is_tumor(item):
+			continue
+		for effect in item.effects:
+			if effect.added_by_mutation or not dlc_data._can_merge_tumor_effects(effect, probe):
+				continue
+			if first_match.empty():
+				first_match = [item, effect]
+			if scale >= 0.0 and _mml_scaled_value(effect.value, scale) == copied.value:
+				return [item, effect]
+	return first_match
+
+
+func _mml_scaled_value(value: int, scale: float) -> int:
+	if value == 0:
+		return 0
+	return int(sign(value)) * int(ceil(abs(value) * scale))
+
+
+# The Tumor effect the game would merge `effect` into (same check as the game's
+# add_effect_to_tumor_effects(): first line that _can_merge_tumor_effects()).
+func _mml_find_tumor_line(effect: Effect, player_index: int, dlc_data) -> Effect:
+	if dlc_data == null or not dlc_data.has_method("_can_merge_tumor_effects"):
+		return null
+	for item in players_data[player_index].items:
+		if not dlc_data.is_tumor(item):
+			continue
+		for tumor_effect in item.effects:
+			if dlc_data._can_merge_tumor_effects(tumor_effect, effect):
+				return tumor_effect
+		return null
+	return null
 
 
 # --- Helpers -----------------------------------------------------------------
@@ -207,6 +309,13 @@ func _mml_new_entry(item_name: String, item_icon: String) -> Dictionary:
 		"new_icon": "",
 		"effect": "",
 		"effect_sign": -1,
+		"tumor_before": "",
+		"tumor_after": "",
+		"tumor_after_sign": -1,
+		"copy_scale": -1,
+		"source_name": "",
+		"source_icon": "",
+		"source_effect": "",
 	}
 
 

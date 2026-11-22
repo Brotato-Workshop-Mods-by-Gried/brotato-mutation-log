@@ -12,7 +12,12 @@ the shop add the new ones. This keeps the list short in late waves.
 Entry types:
 
 - **Lost a malus**: which item mutated and the removed negative effect (red, with a thick red strike-through)
-- **Tumor gained**: the effect that was copied onto the Tumor
+- **Tumor gained**: the effect that was copied onto the Tumor, plus the Tumor's total
+  before and after (e.g. "Tumor: +2 Range → +3 Range"), or "(new on Tumor)".
+  The icons show which item **Mutated** and which item the effect was **Copied** from,
+  and a gray line shows the mutation scale: "Copied at 34% · Cog: +4 Engineering".
+  Copied effects are shrunk to that percentage; it grows the more negative your
+  Evolution is (about 22% at -1, 54% at -20, 100% at -100).
 - **A → B**: better-tier replacement (Variant-style mutations)
 - **Tumor grew**: a mutation with nothing to mutate (only the -1 Evolution)
 
