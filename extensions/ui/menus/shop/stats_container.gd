@@ -17,6 +17,7 @@ const MML_STRIKE_THICKNESS := 4.0  # px; the game uses 3.0 for its own mutation 
 const MML_STRIKE_ALPHA := 0.5       # 0 = invisible, 1 = solid; keeps the struck-through text readable
 const MML_STRIKE_BORDER_WIDTH := 1  # px, 0 = no border
 const MML_STRIKE_BORDER_COLOR := Color(0.3, 0.3, 0.3, 0.95)  # thin dark-gray outline around the line
+const MML_STRIKE_CORNER_RADIUS := 3  # px; half the total height (4 + 2x1 border) = fully rounded ends
 const MML_BADGE_SIZE := 18  # px, "new mutations" dot
 # Same green dot the game shows on freshly mutated items (e.g. the Tumor) in the inventory.
 const MML_BADGE_ICON := "res://items/global/recently_mutated_icon.png"
@@ -573,7 +574,8 @@ func _mml_draw_strikethrough(label: RichTextLabel) -> void:
 	style.bg_color = color
 	style.border_color = MML_STRIKE_BORDER_COLOR
 	style.set_border_width_all(MML_STRIKE_BORDER_WIDTH)
-	style.anti_aliasing = false
+	style.set_corner_radius_all(MML_STRIKE_CORNER_RADIUS)
+	style.anti_aliasing = true  # smooth rounded corners
 	var line_height: float = font.get_height() + label.get_constant("line_separation")
 	# Vertical position: same formula as the game's EffectLine._draw_strikethrough().
 	var strike_y: float = font.get_height() / 2.0 - font.get_descent() + 2.0 + 3.0
