@@ -12,6 +12,7 @@ extends "res://singletons/run_data.gd"
 #   new_name   String  (tier) translation key of the replacement item
 #   new_icon   String  (tier) icon path of the replacement item
 #   effect     String  bbcode text of the removed / copied effect
+#   effect_sign int    Effect.Sign of that effect (POSITIVE / NEGATIVE / ...), -1 if none
 
 signal mml_mutation_logged(player_index)
 
@@ -53,6 +54,7 @@ func resume_from_state(state: Dictionary) -> void:
 					if entry is Dictionary:
 						var e: Dictionary = entry.duplicate(true)
 						e["wave"] = int(e.get("wave", 0))  # JSON turns ints into floats
+						e["effect_sign"] = int(e.get("effect_sign", -1))
 						mml_mutation_log[i].push_back(e)
 
 
@@ -91,7 +93,7 @@ func mutate_item(item_to_mutate: ItemParentData, player_index: int):
 	var source_removed: int = item_to_mutate.mutation_removed_effects.size()
 
 	var outer_pending = _mml_pending
-	_mml_pending = {"tumor_called": false, "copied": ""}
+	_mml_pending = {"tumor_called": false, "copied": "", "copied_sign": -1}
 
 	var result = .mutate_item(item_to_mutate, player_index)
 
@@ -110,13 +112,14 @@ func mutate_item(item_to_mutate: ItemParentData, player_index: int):
 		entry.new_name = result.name
 		entry.new_icon = _mml_icon_path(result)
 		if result.mutation_removed_effects.size() > 0:
-			entry.effect = _mml_effect_text(result.mutation_removed_effects.back(), player_index)
+			_mml_set_effect(entry, result.mutation_removed_effects.back(), player_index)
 	elif result != null and not is_tumor_result and result.mutation_removed_effects.size() > source_removed:
 		entry.kind = "removed"
-		entry.effect = _mml_effect_text(result.mutation_removed_effects.back(), player_index)
+		_mml_set_effect(entry, result.mutation_removed_effects.back(), player_index)
 	elif pending.copied != "":
 		entry.kind = "copied"
 		entry.effect = pending.copied
+		entry.effect_sign = pending.copied_sign
 	else:
 		entry.kind = "tumor_only"
 
@@ -129,6 +132,7 @@ func _add_mutation_to_tumor(copied_effect: Effect, player_index: int, dlc_data) 
 		_mml_pending.tumor_called = true
 		if copied_effect != null:
 			_mml_pending.copied = _mml_effect_text(copied_effect, player_index)
+			_mml_pending.copied_sign = _mml_effect_sign(copied_effect, player_index)
 	else:
 		# Called directly by mutate_random_item() when no item could mutate
 		# (e.g. Variant's end-of-wave mutation): only the Tumor grows.
@@ -151,6 +155,7 @@ func _mml_new_entry(item_name: String, item_icon: String) -> Dictionary:
 		"new_name": "",
 		"new_icon": "",
 		"effect": "",
+		"effect_sign": -1,
 	}
 
 
@@ -165,6 +170,21 @@ func _mml_icon_path(item: ItemParentData) -> String:
 	if item == null or item.icon == null:
 		return ""
 	return item.icon.resource_path
+
+
+func _mml_set_effect(entry: Dictionary, effect: Effect, player_index: int) -> void:
+	entry.effect = _mml_effect_text(effect, player_index)
+	entry.effect_sign = _mml_effect_sign(effect, player_index)
+
+
+# Same rule Effect.get_text() uses to color the numbers (first argument's sign).
+func _mml_effect_sign(effect: Effect, player_index: int) -> int:
+	if effect == null:
+		return -1
+	var applied = effect.get_applied_value(player_index)
+	if typeof(applied) != TYPE_INT and typeof(applied) != TYPE_REAL:
+		applied = effect.value
+	return effect.get_sign(effect.effect_sign, int(applied))
 
 
 func _mml_effect_text(effect: Effect, player_index: int) -> String:

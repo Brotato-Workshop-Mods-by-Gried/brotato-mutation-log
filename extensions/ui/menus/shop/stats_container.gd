@@ -9,6 +9,10 @@ const MML_TAB_ICON := "res://items/global/recently_mutated_icon.png"
 const MML_FONT := "res://resources/fonts/actual/base/font_22.tres"
 const MML_ROW_ICON_SIZE := 40
 const MML_STICK_SCROLL_SPEED := 900.0
+const MML_STRIKE_THICKNESS := 4.0  # px; the game uses 3.0 for its own mutation strike-through
+const MML_STRIKE_ALPHA := 0.5       # 0 = invisible, 1 = solid; keeps the struck-through text readable
+const MML_STRIKE_BORDER_WIDTH := 1  # px, 0 = no border
+const MML_STRIKE_BORDER_COLOR := Color(0.3, 0.3, 0.3, 0.95)  # thin dark-gray outline around the line
 
 var _mml_tab_button: Button = null
 var _mml_panel: ScrollContainer = null
@@ -17,6 +21,8 @@ var _mml_font: Font = null
 var _mml_player_index: int = 0
 var _mml_dirty: bool = true
 var _mml_scroll_remainder: float = 0.0
+# Co-op: the mutations-only StatsContainer this (Secondary) container added to its carousel.
+var _mml_companion = null
 
 
 func _ready() -> void:
@@ -32,6 +38,12 @@ func _ready() -> void:
 
 	# Re-apply in case the scene asked for a tab before we existed.
 	update_tab(focused_tab)
+
+	# Co-op screens hide the tab buttons and show Primary / Secondary as two
+	# separate carousel pages instead. The Secondary one adds a Mutations page.
+	# Deferred: the carousel's own _ready() runs after its children's.
+	if not show_buttons and focused_tab == Tab.SECONDARY:
+		call_deferred("_mml_try_attach_to_carousel")
 
 
 func _mml_is_enabled() -> bool:
@@ -185,6 +197,8 @@ func set_focus_neighbours() -> void:
 
 func update_player_stats(player_index: int) -> void:
 	.update_player_stats(player_index)
+	if _mml_companion != null and is_instance_valid(_mml_companion):
+		_mml_companion.update_player_stats(player_index)
 	if _mml_panel == null:
 		return
 	if player_index != _mml_player_index:
@@ -202,6 +216,84 @@ func _mml_on_mutation_logged(player_index: int) -> void:
 	_mml_dirty = true
 	if _mml_panel != null and _mml_panel.visible:
 		_mml_refresh()
+
+
+# --- Co-op carousel page -----------------------------------------------------
+
+const MML_STATS_SCENE := "res://ui/menus/shop/stats_container.tscn"
+const MML_PAGE_COPY_PROPS := [
+	"anchor_left", "anchor_top", "anchor_right", "anchor_bottom",
+	"margin_left", "margin_top", "margin_right", "margin_bottom",
+	"rect_min_size", "size_flags_horizontal", "size_flags_vertical", "mouse_filter",
+]
+
+
+func _mml_find_carousel():
+	var node = get_parent()
+	while node != null:
+		if node is Carousel:
+			return node
+		node = node.get_parent()
+	return null
+
+
+func _mml_try_attach_to_carousel() -> void:
+	var carousel = _mml_find_carousel()
+	if carousel == null or carousel.has_meta("mml_page_added"):
+		return
+	var content: Node = carousel.get("_content")
+	var headings: Node = carousel.get("_headings")
+	if content == null or headings == null:
+		return
+
+	# The carousel page (direct child of Content) that holds this container.
+	var my_page: Control = null
+	for child in content.get_children():
+		if child == self or child.is_a_parent_of(self):
+			my_page = child
+			break
+	if my_page == null:
+		return
+	var page_index := my_page.get_index()
+	if page_index >= headings.get_child_count():
+		return
+	carousel.set_meta("mml_page_added", true)
+
+	# Heading: copy of this page's heading label.
+	var heading: Control = headings.get_child(page_index).duplicate(DUPLICATE_GROUPS | DUPLICATE_SCRIPTS)
+	heading.name = "MMLMutationsLabel"
+	if "unique_name_in_owner" in heading:
+		heading.unique_name_in_owner = false
+	heading.visible = false
+	headings.add_child(heading)
+	headings.move_child(heading, page_index + 1)
+
+	# Page: same layout as this page, holding a mutations-only StatsContainer.
+	var page := CenterContainer.new()
+	page.name = "MMLMutationsPage"
+	for prop in MML_PAGE_COPY_PROPS:
+		page.set(prop, my_page.get(prop))
+	page.visible = false
+
+	var panel = load(MML_STATS_SCENE).instance()
+	panel.name = "MMLMutationsStatsContainer"
+	panel.show_buttons = false
+	panel.focused_tab = MML_TAB
+	panel.title = "MUTATIONS"
+	panel.min_height = min_height
+	panel.rect_min_size = rect_min_size
+	panel.theme = theme
+	panel.self_modulate = self_modulate
+	page.add_child(panel)
+
+	content.add_child(page)
+	content.move_child(page, page_index + 1)
+
+	_mml_companion = panel
+	panel.update_player_stats(_mml_player_index)
+
+	# Re-run the carousel's index setter: hides the new page, updates the arrows.
+	carousel.index = carousel.index
 
 
 # --- List rendering ----------------------------------------------------------
@@ -237,7 +329,8 @@ func _mml_make_row(entry: Dictionary) -> Control:
 	row.add_constant_override("separation", 10)
 	row.mouse_filter = MOUSE_FILTER_PASS
 
-	var icon_path: String = entry.get("new_icon", "") if entry.get("kind", "") == "tier" else entry.get("item_icon", "")
+	var kind: String = str(entry.get("kind", ""))
+	var icon_path: String = entry.get("new_icon", "") if kind == "tier" else entry.get("item_icon", "")
 	var icon := TextureRect.new()
 	icon.rect_min_size = Vector2(MML_ROW_ICON_SIZE, MML_ROW_ICON_SIZE)
 	icon.expand = true
@@ -248,9 +341,27 @@ func _mml_make_row(entry: Dictionary) -> Control:
 		icon.texture = load(icon_path)
 	row.add_child(icon)
 
-	var label := _mml_make_label(_mml_entry_text(entry))
-	label.size_flags_horizontal = SIZE_EXPAND_FILL
-	row.add_child(label)
+	var text_box := VBoxContainer.new()
+	text_box.size_flags_horizontal = SIZE_EXPAND_FILL
+	text_box.mouse_filter = MOUSE_FILTER_PASS
+	text_box.add_constant_override("separation", 0)
+	row.add_child(text_box)
+
+	text_box.add_child(_mml_make_label(_mml_entry_text(entry)))
+
+	var effect := str(entry.get("effect", ""))
+	if effect != "":
+		var effect_sign := _mml_resolve_effect_sign(entry)
+		var effect_label := _mml_make_label(_mml_color_effect(effect, effect_sign))
+		text_box.add_child(effect_label)
+		if kind == "removed" or kind == "tier":
+			# A drawn line like the game's own mutation strike-through, but thicker
+			# and red, so a removed malus stands out.
+			# The line sticks out 2 px left and right of the text; RichTextLabel
+			# clips its children by default, which cut off the left border.
+			effect_label.rect_clip_content = false
+			var _err = effect_label.connect("resized", self, "_mml_draw_strikethrough", [effect_label])
+			call_deferred("_mml_draw_strikethrough", effect_label)
 	return row
 
 
@@ -258,7 +369,6 @@ func _mml_entry_text(entry: Dictionary) -> String:
 	var mutant_hex: String = Utils.MUTANT_COLOR.to_html(false)
 	var wave := int(entry.get("wave", 0))
 	var item_name := tr(str(entry.get("item_name", "")))
-	var effect := str(entry.get("effect", ""))
 
 	var trigger_text := "End of wave"
 	match entry.get("trigger", ""):
@@ -273,20 +383,123 @@ func _mml_entry_text(entry: Dictionary) -> String:
 	match entry.get("kind", ""):
 		"removed":
 			body = "[b]%s[/b] lost a malus" % item_name
-			if effect != "":
-				body += "\n[s]%s[/s]" % effect
 		"copied":
 			body = "[b]%s[/b] mutated, [color=#%s]%s[/color] gained" % [item_name, mutant_hex, tr("ITEM_TUMOR")]
-			if effect != "":
-				body += "\n[color=#%s]+[/color] %s" % [mutant_hex, effect]
 		"tier":
 			body = "[b]%s[/b] → [b][color=#%s]%s[/color][/b]" % [item_name, mutant_hex, tr(str(entry.get("new_name", "")))]
-			if effect != "":
-				body += "\n[s]%s[/s]" % effect
 		_:
 			body = "[color=#%s]%s[/color] grew (nothing else changed)" % [mutant_hex, tr("ITEM_TUMOR")]
 
 	return head + "\n" + body
+
+
+# Good/bad sign of the entry's effect line.
+# - A removed effect is always a malus: mutations only remove negative effects
+#   (DLC code: _get_removable_negative_effect_indexes), so it is always NEGATIVE.
+# - Otherwise use the sign saved at log time (1.0.3+).
+# - Entries saved by older versions have no sign: read it from the color the
+#   game already put on the numbers in the saved text.
+func _mml_resolve_effect_sign(entry: Dictionary) -> int:
+	var kind: String = str(entry.get("kind", ""))
+	if kind == "removed" or kind == "tier":
+		return Effect.Sign.NEGATIVE
+
+	var saved := int(entry.get("effect_sign", -1))
+	if saved >= 0:
+		return saved
+
+	var effect := str(entry.get("effect", "")).to_lower()
+	var pos := effect.find("[color=#" + _mml_sign_color_html(Effect.Sign.POSITIVE).to_lower() + "]")
+	var neg := effect.find("[color=#" + _mml_sign_color_html(Effect.Sign.NEGATIVE).to_lower() + "]")
+	if pos >= 0 and (neg < 0 or pos < neg):
+		return Effect.Sign.POSITIVE
+	if neg >= 0:
+		return Effect.Sign.NEGATIVE
+	return -1
+
+
+# Positive effects ("+2 Range") are shown fully in the player's positive color,
+# negative ones ("-10% Damage") fully in the negative color. Both colors come from
+# the game's settings, so colorblind-friendly choices are respected.
+# Anything else (neutral, evolution) keeps the game's own per-number coloring.
+func _mml_color_effect(effect: String, effect_sign: int) -> String:
+	var color := _mml_sign_color_html(effect_sign)
+	if color == "":
+		return effect
+	return "[color=#%s]%s[/color]" % [color, _mml_strip_color_tags(effect)]
+
+
+func _mml_sign_color_html(effect_sign: int) -> String:
+	if effect_sign == Effect.Sign.POSITIVE:
+		return str(ProgressData.settings.get("color_positive", Color.green.to_html()))
+	if effect_sign == Effect.Sign.NEGATIVE:
+		return str(ProgressData.settings.get("color_negative", Color.red.to_html()))
+	return ""
+
+
+var _mml_color_tag_regex: RegEx = null
+
+func _mml_strip_color_tags(bbcode: String) -> String:
+	if _mml_color_tag_regex == null:
+		_mml_color_tag_regex = RegEx.new()
+		var _err = _mml_color_tag_regex.compile("\\[/?color[^\\]]*\\]")
+	return _mml_color_tag_regex.sub(bbcode, "", true)
+
+
+func _mml_draw_strikethrough(label: RichTextLabel) -> void:
+	if not is_instance_valid(label) or label.is_queued_for_deletion():
+		return
+
+	for child in label.get_children():
+		if child.has_meta("mml_strike"):
+			label.remove_child(child)
+			child.queue_free()
+
+	var font: Font = label.get_font("normal_font")
+	var max_width: float = label.rect_size.x
+	if font == null or max_width <= 0.0:
+		return  # not laid out yet; the "resized" signal calls us again
+
+	var color := Color(_mml_sign_color_html(Effect.Sign.NEGATIVE))
+	color.a = MML_STRIKE_ALPHA
+
+	# A Panel with a flat style: semi-transparent red fill + thin gray border.
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.border_color = MML_STRIKE_BORDER_COLOR
+	style.set_border_width_all(MML_STRIKE_BORDER_WIDTH)
+	style.anti_aliasing = false
+	var line_height: float = font.get_height() + label.get_constant("line_separation")
+	# Vertical position: same formula as the game's EffectLine._draw_strikethrough().
+	var strike_y: float = font.get_height() / 2.0 - font.get_descent() + 2.0 + 3.0
+
+	var line_index := 0
+	for width in _mml_line_widths(label.text, font, max_width):
+		var rect := Panel.new()
+		rect.set_meta("mml_strike", true)
+		rect.add_stylebox_override("panel", style)
+		rect.mouse_filter = MOUSE_FILTER_IGNORE
+		var height: float = MML_STRIKE_THICKNESS + MML_STRIKE_BORDER_WIDTH * 2
+		rect.rect_position = Vector2(-2, line_index * line_height + strike_y - height / 2.0)
+		rect.rect_size = Vector2(min(width, max_width) + 4, height)
+		label.add_child(rect)
+		line_index += 1
+
+
+# Same word-wrap estimate the game uses for its own strike-through lines.
+func _mml_line_widths(plain_text: String, font: Font, max_width: float) -> Array:
+	var widths := []
+	var current := ""
+	for word in plain_text.split(" ", false):
+		var candidate: String = word if current == "" else current + " " + word
+		if current != "" and font.get_string_size(candidate).x > max_width:
+			widths.append(font.get_string_size(current).x)
+			current = word
+		else:
+			current = candidate
+	if current != "":
+		widths.append(font.get_string_size(current).x)
+	return widths
 
 
 func _mml_make_label(bbcode: String) -> RichTextLabel:

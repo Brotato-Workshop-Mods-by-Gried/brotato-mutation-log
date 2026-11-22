@@ -6,10 +6,13 @@ level-up screen after a wave, the pause menu and the end-of-run screen.
 
 Each mutation of the run is listed, newest first:
 
-- **Lost a malus**: which item mutated and the removed negative effect (struck through)
+- **Lost a malus**: which item mutated and the removed negative effect (red, with a thick red strike-through)
 - **Tumor gained**: the effect that was copied onto the Tumor
 - **A → B**: better-tier replacement (Variant-style mutations)
 - **Tumor grew**: a mutation with nothing to mutate (only the -1 Evolution)
+
+Effect lines use the game's positive / negative colors from the settings
+(green for e.g. "+2 Range", red for e.g. "-10% Damage").
 
 Each row shows the wave and the trigger (End of wave / Bought / Crate).
 Rows from the current wave are tagged NEW. The log is saved with the run,
