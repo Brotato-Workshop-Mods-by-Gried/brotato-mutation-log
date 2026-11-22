@@ -10,6 +10,7 @@ const MML_TAB_ICON := "res://items/consumables/mutation_fruit/mutation_fruit.png
 # so it can be drawn large on the tab.
 const MML_TAB_ICON_REGION := Rect2(18, 7, 47, 71)
 const MML_TAB_ICON_PADDING := 3  # px between the flask and the tab button's edge
+const MML_TAB_MIN_FONT_SIZE := 16  # Primary / Secondary never shrink below this when auto-fitting
 const MML_FONT := "res://resources/fonts/actual/base/font_22.tres"
 const MML_ROW_ICON_SIZE := 40
 const MML_STICK_SCROLL_SPEED := 900.0
@@ -23,6 +24,8 @@ const MML_BADGE_SIZE := 18  # px, "new mutations" dot
 const MML_BADGE_ICON := "res://items/global/recently_mutated_icon.png"
 
 var _mml_tab_button: Button = null
+var _mml_fit_width: float = -1.0   # row width the tab labels were last fitted for
+var _mml_fit_base_font: Font = null
 var _mml_panel: ScrollContainer = null
 var _mml_list: VBoxContainer = null
 var _mml_font: Font = null
@@ -71,9 +74,13 @@ func _mml_is_enabled() -> bool:
 func _mml_build_ui() -> void:
 	_mml_font = load(MML_FONT)
 
-	# The tab row is 360px wide and already full: make room for a square icon tab.
-	_primary_tab.rect_min_size.x = 130
-	_secondary_tab.rect_min_size.x = 160
+	# The tab row (360px) has no room for a third tab next to the game's fixed
+	# 150px / 180px buttons. Drop those fixed widths; _mml_fit_tab_labels() sizes
+	# them to their text once the row is laid out (shrinking the font only if needed).
+	_primary_tab.rect_min_size.x = 0
+	_secondary_tab.rect_min_size.x = 0
+	_primary_tab.size_flags_horizontal = SIZE_EXPAND_FILL
+	_secondary_tab.size_flags_horizontal = SIZE_EXPAND_FILL
 
 	# Copy the Secondary button so it keeps the game's button script, theme and
 	# sounds; leave out signal connections (flag 1) so it doesn't switch to Secondary.
@@ -109,6 +116,8 @@ func _mml_build_ui() -> void:
 	_mml_badge = _mml_make_badge()
 	_mml_tab_button.add_child(_mml_badge)
 	var _err = _mml_tab_button.connect("pressed", self, "_mml_on_tab_pressed")
+	var _err_fit = _buttons_container.connect("resized", self, "_mml_fit_tab_labels")
+	call_deferred("_mml_fit_tab_labels")
 
 	_mml_panel = ScrollContainer.new()
 	_mml_panel.name = "MMLMutationsPanel"
@@ -126,6 +135,61 @@ func _mml_build_ui() -> void:
 	_mml_panel.add_child(_mml_list)
 
 	_primary_stats.get_parent().add_child(_mml_panel)
+
+
+# --- Auto-fit of the Primary / Secondary labels ------------------------------
+
+# Measures "PRIMARY" / "SECONDARY" in the current language. If they fit next to
+# the Mutations tab they keep the game's font; otherwise the font is reduced one
+# point at a time (down to MML_TAB_MIN_FONT_SIZE) until they do.
+func _mml_fit_tab_labels() -> void:
+	if _mml_tab_button == null or not is_instance_valid(_buttons_container):
+		return
+	var width: float = _buttons_container.rect_size.x
+	if width <= 0.0 or is_equal_approx(width, _mml_fit_width):
+		return  # hidden / not laid out yet, or already fitted for this width
+	_mml_fit_width = width
+
+	var buttons := [_primary_tab, _secondary_tab]
+	if _mml_fit_base_font == null:
+		_mml_fit_base_font = _primary_tab.get_font("font")
+	var font: Font = _mml_fit_base_font
+	if font == null:
+		return
+
+	var separation: float = _buttons_container.get_constant("separation")
+	var available: float = width - _mml_tab_button.rect_min_size.x - separation * (buttons.size())
+
+	if _mml_tab_labels_width(buttons, font) > available and font is DynamicFont:
+		var scaled: DynamicFont = font.duplicate()
+		while scaled.size > MML_TAB_MIN_FONT_SIZE and _mml_tab_labels_width(buttons, scaled) > available:
+			scaled.size -= 1
+		font = scaled
+
+	# Even at the minimum size a very long translation may not fit: then share the
+	# available width (text clips, as in the game) so the row never gets wider
+	# than the panel, which would re-trigger this fit through "resized".
+	var total: float = _mml_tab_labels_width(buttons, font)
+	var fit_scale: float = min(1.0, available / total) if total > 0.0 else 1.0
+
+	for button in buttons:
+		button.add_font_override("font", font)
+		button.rect_min_size.x = floor(_mml_tab_label_width(button, font) * fit_scale)
+
+
+func _mml_tab_labels_width(buttons: Array, font: Font) -> float:
+	var total := 0.0
+	for button in buttons:
+		total += _mml_tab_label_width(button, font)
+	return total
+
+
+func _mml_tab_label_width(button: Button, font: Font) -> float:
+	var padding: float = 0.0
+	var style: StyleBox = button.get_stylebox("normal")
+	if style != null:
+		padding = style.get_minimum_size().x
+	return ceil(font.get_string_size(tr(button.text)).x + padding + 2.0)
 
 
 # --- Tabs --------------------------------------------------------------------
