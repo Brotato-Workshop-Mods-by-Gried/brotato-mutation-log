@@ -1,7 +1,7 @@
 {
 	"name": "MutationLog",
 	"namespace": "GriEd",
-	"version_number": "1.0.6",
+	"version_number": "1.0.7",
 	"description": "Adds a Mutations tab next to Primary/Secondary in the stats panel (shop, level-up screen, pause menu, end of run) listing the mutations of the current round: maluses removed, effects copied onto the Tumor and better-tier replacements.",
 	"website_url": "",
 	"dependencies": [],

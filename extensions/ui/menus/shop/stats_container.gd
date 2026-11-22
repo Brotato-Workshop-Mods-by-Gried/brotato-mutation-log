@@ -27,6 +27,8 @@ const MML_BADGE_SIZE := 18  # px, "new mutations" dot
 const MML_BADGE_ICON := "res://items/global/recently_mutated_icon.png"
 
 var _mml_tab_button: Button = null
+var _mml_tooltip: PanelContainer = null
+var _mml_tooltip_label: Label = null
 var _mml_fit_width: float = -1.0   # row width the tab labels were last fitted for
 var _mml_fit_base_font: Font = null
 var _mml_panel: ScrollContainer = null
@@ -115,10 +117,13 @@ func _mml_build_ui() -> void:
 	flask_rect.margin_bottom = -MML_TAB_ICON_PADDING
 	_mml_tab_button.add_child(flask_rect)
 	_mml_tab_button.rect_min_size = Vector2(52, 0)
-	_mml_tab_button.hint_tooltip = "Mutations"
+	# No engine tooltip: Godot draws those with its default theme (big, wrong font).
+	# _mml_build_tab_tooltip() adds a hover label styled like the tab buttons.
+	_mml_tab_button.hint_tooltip = ""
 	_buttons_container.add_child(_mml_tab_button)
 	_mml_badge = _mml_make_badge()
 	_mml_tab_button.add_child(_mml_badge)
+	_mml_build_tab_tooltip()
 	var _err = _mml_tab_button.connect("pressed", self, "_mml_on_tab_pressed")
 	var _err_fit = _buttons_container.connect("resized", self, "_mml_fit_tab_labels")
 	call_deferred("_mml_fit_tab_labels")
@@ -139,6 +144,52 @@ func _mml_build_ui() -> void:
 	_mml_panel.add_child(_mml_list)
 
 	_primary_stats.get_parent().add_child(_mml_panel)
+
+
+# --- Hover label of the Mutations tab ---------------------------------------
+
+const MML_TOOLTIP_TEXT := "Mutation Log"
+
+
+func _mml_build_tab_tooltip() -> void:
+	_mml_tooltip = PanelContainer.new()
+	_mml_tooltip.name = "MMLTabTooltip"
+	_mml_tooltip.mouse_filter = MOUSE_FILTER_IGNORE
+	var style: StyleBox = _secondary_tab.get_stylebox("normal")
+	if style != null:
+		_mml_tooltip.add_stylebox_override("panel", style.duplicate())
+
+	_mml_tooltip_label = Label.new()
+	_mml_tooltip_label.text = MML_TOOLTIP_TEXT
+	_mml_tooltip_label.mouse_filter = MOUSE_FILTER_IGNORE
+	_mml_tooltip.add_child(_mml_tooltip_label)
+
+	_mml_tooltip.visible = false
+	_mml_tab_button.add_child(_mml_tooltip)
+
+	for signal_name in ["mouse_entered", "focus_entered"]:
+		var _err = _mml_tab_button.connect(signal_name, self, "_mml_show_tab_tooltip")
+	for signal_name in ["mouse_exited", "focus_exited", "pressed", "hide"]:
+		var _err = _mml_tab_button.connect(signal_name, self, "_mml_hide_tab_tooltip")
+
+
+func _mml_show_tab_tooltip() -> void:
+	if _mml_tooltip == null or not is_instance_valid(_mml_tooltip):
+		return
+	# Same font and color as the Secondary button right now (incl. auto-fit).
+	_mml_tooltip_label.add_font_override("font", _secondary_tab.get_font("font"))
+	_mml_tooltip_label.add_color_override("font_color", _secondary_tab.get_color("font_color"))
+	_mml_tooltip.visible = true
+	_mml_tooltip.rect_size = _mml_tooltip.get_combined_minimum_size()
+	# Below the tab, right-aligned with it so it stays inside the stats panel.
+	_mml_tooltip.rect_position = Vector2(_mml_tab_button.rect_size.x - _mml_tooltip.rect_size.x, _mml_tab_button.rect_size.y + 6)
+	# Draw above the list that follows the tab row.
+	VisualServer.canvas_item_set_z_index(_mml_tooltip.get_canvas_item(), 10)
+
+
+func _mml_hide_tab_tooltip() -> void:
+	if _mml_tooltip != null and is_instance_valid(_mml_tooltip):
+		_mml_tooltip.visible = false
 
 
 # --- Auto-fit of the Primary / Secondary labels ------------------------------
