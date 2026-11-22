@@ -15,6 +15,9 @@ Each row shows the wave and the trigger (End of wave / Bought / Crate).
 Rows from the current wave are tagged NEW. The log is saved with the run,
 so it survives quitting and resuming, and "retry wave" rolls it back too.
 
+Co-op: each player's stats carousel gets an extra MUTATIONS page after
+SECONDARY (switch pages with the arrows or L1/R1), showing that player's mutations.
+
 Gamepad: R1 moves one tab right, L1 one tab left (Primary, Secondary, Mutations, wrapping around); the right stick scrolls.
 
 ## Files
