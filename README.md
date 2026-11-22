@@ -4,7 +4,12 @@ Adds a **Mutations** tab (mutagen flask icon) next to PRIMARY / SECONDARY in the
 stats panel. It appears on every screen that has that panel: the shop, the
 level-up screen after a wave, the pause menu and the end-of-run screen.
 
-Each mutation of the run is listed, newest first:
+The list only shows the **current round**, newest first: when a wave's timer
+hits 0, mutations from earlier waves are cleared (crates opened during the
+wave that just ended stay), then the mutagen flasks, the level-up screen and
+the shop add the new ones. This keeps the list short in late waves.
+
+Entry types:
 
 - **Lost a malus**: which item mutated and the removed negative effect (red, with a thick red strike-through)
 - **Tumor gained**: the effect that was copied onto the Tumor
@@ -19,8 +24,8 @@ tab (solo) or on the carousel's right arrow (co-op, per player). It disappears
 as soon as the list has been on screen; this is saved with the run.
 
 Each row shows the wave and the trigger (End of wave / Bought / Crate).
-Rows from the current wave are tagged NEW. The log is saved with the run,
-so it survives quitting and resuming, and "retry wave" rolls it back too.
+The list is saved with the run, so it survives quitting and resuming,
+and "retry wave" rolls it back too.
 
 Co-op: each player's stats carousel gets an extra MUTATIONS page after
 SECONDARY (switch pages with the arrows or L1/R1), showing that player's mutations.

@@ -410,20 +410,16 @@ func _mml_refresh() -> void:
 		_mml_list.remove_child(child)
 		child.queue_free()
 
+	# The log only holds the current round (pruned at every wave end, see RunData).
 	var log_entries: Array = RunData.mml_get_log(_mml_player_index)
-	var this_wave := 0
-	for entry in log_entries:
-		if int(entry.wave) == int(RunData.current_wave):
-			this_wave += 1
 
 	var mutant_hex: String = Utils.MUTANT_COLOR.to_html(false)
 	_mml_list.add_child(_mml_make_label(
-		"[center][color=#%s]%d[/color] mutations this run · [color=#%s]%d[/color] this wave[/center]"
-		% [mutant_hex, log_entries.size(), mutant_hex, this_wave]
+		"[center][color=#%s]%d[/color] mutations this round[/center]" % [mutant_hex, log_entries.size()]
 	))
 
 	if log_entries.empty():
-		_mml_list.add_child(_mml_make_label("[center][color=#999999]No mutations yet.[/color][/center]"))
+		_mml_list.add_child(_mml_make_label("[center][color=#999999]No mutations this round.[/color][/center]"))
 		return
 
 	for i in range(log_entries.size() - 1, -1, -1):
@@ -482,8 +478,6 @@ func _mml_entry_text(entry: Dictionary) -> String:
 		"crate": trigger_text = "Crate"
 
 	var head := "[color=#999999]Wave %d · %s[/color]" % [wave, trigger_text]
-	if wave == int(RunData.current_wave):
-		head += "  [color=#%s]NEW[/color]" % mutant_hex
 
 	var body := ""
 	match entry.get("kind", ""):

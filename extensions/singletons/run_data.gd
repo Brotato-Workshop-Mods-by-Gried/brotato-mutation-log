@@ -92,9 +92,29 @@ func resume_from_state(state: Dictionary) -> void:
 # --- Trigger context ---------------------------------------------------------
 
 func on_wave_end() -> void:
+	# New round: the list only covers "end of last wave -> end of this wave".
+	# Drop everything from earlier waves, but keep what happened during the wave
+	# that just ended (crates); the flask / end-of-wave mutations follow below.
+	_mml_prune_to_wave(int(current_wave))
 	_mml_trigger = "wave_end"
 	.on_wave_end()
 	_mml_trigger = ""
+
+
+func _mml_prune_to_wave(wave: int) -> void:
+	for player_index in mml_mutation_log.size():
+		var kept := []
+		for entry in mml_mutation_log[player_index]:
+			if int(entry.get("wave", -1)) == wave:
+				kept.push_back(entry)
+		var removed: int = mml_mutation_log[player_index].size() - kept.size()
+		if removed == 0:
+			continue
+		mml_mutation_log[player_index] = kept
+		# Removed entries are the oldest ones, at the front of the list.
+		mml_seen_counts[player_index] = int(max(0, int(mml_seen_counts[player_index]) - removed))
+		emit_signal("mml_mutation_logged", player_index)  # lets open lists refresh
+		emit_signal("mml_seen_changed", player_index)
 
 
 func try_mutate_item_on_equip(item: ItemParentData, player_index: int):
