@@ -8,7 +8,7 @@ const MML_TAB := 2
 const MML_TAB_ICON := "res://items/global/recently_mutated_icon.png"
 const MML_FONT := "res://resources/fonts/actual/base/font_22.tres"
 const MML_ROW_ICON_SIZE := 40
-const MML_STICK_SCROLL_SPEED := 1400.0
+const MML_STICK_SCROLL_SPEED := 900.0
 
 var _mml_tab_button: Button = null
 var _mml_panel: ScrollContainer = null
@@ -16,6 +16,7 @@ var _mml_list: VBoxContainer = null
 var _mml_font: Font = null
 var _mml_player_index: int = 0
 var _mml_dirty: bool = true
+var _mml_scroll_remainder: float = 0.0
 
 
 func _ready() -> void:
@@ -120,23 +121,54 @@ func update_tab(tab: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# The base _input() runs right after this one and toggles PRIMARY <-> SECONDARY.
-	# From SECONDARY, go on to MUTATIONS once it is done, so the triggers cycle
-	# through PRIMARY -> SECONDARY -> MUTATIONS.
+	# Tab order (left to right): PRIMARY, SECONDARY, MUTATIONS.
+	# rtrigger moves right, ltrigger moves left, both wrap around.
+	#
+	# The base _input() runs right after this one (Godot 3 calls every script
+	# level) and always does PRIMARY -> SECONDARY, anything else -> PRIMARY.
+	# It can't be suppressed, so when its result differs from the tab we want,
+	# we correct it with a deferred update_tab() once it has run.
 	if _mml_panel == null or not show_buttons:
 		return
-	if event is InputEventJoypadButton and (event.is_action_pressed("ltrigger") or event.is_action_pressed("rtrigger")):
-		if focused_tab == Tab.SECONDARY:
-			call_deferred("update_tab", MML_TAB)
+	if not event is InputEventJoypadButton:
+		return
+
+	var step := 0
+	if event.is_action_pressed("rtrigger"):
+		step = 1
+	elif event.is_action_pressed("ltrigger"):
+		step = -1
+	if step == 0:
+		return
+
+	var order := [Tab.PRIMARY, Tab.SECONDARY, MML_TAB]
+	var index := order.find(focused_tab)
+	if index == -1:
+		index = 0
+	var target: int = order[(index + step + order.size()) % order.size()]
+	var base_result: int = Tab.SECONDARY if focused_tab == Tab.PRIMARY else Tab.PRIMARY
+
+	if target != base_result:
+		call_deferred("update_tab", target)
 
 
 func _process(delta: float) -> void:
 	# Right stick scrolls the list for gamepad players.
-	if _mml_panel == null or not _mml_panel.visible:
+	# Use the game's own helper: it reads the "rjoy_*" input actions, applies the
+	# dead zone and handles the remapped device ids used for every controller
+	# (and per player in co-op). Polling a raw device/axis does not work here.
+	if _mml_panel == null or not _mml_panel.is_visible_in_tree():
 		return
-	var axis := Input.get_joy_axis(0, JOY_AXIS_3)
-	if abs(axis) > 0.25:
-		_mml_panel.scroll_vertical += int(axis * MML_STICK_SCROLL_SPEED * delta)
+	var y: float = Utils.get_player_rjoy_vector(_mml_player_index).y
+	if y == 0.0:
+		_mml_scroll_remainder = 0.0
+		return
+	# scroll_vertical is an int: keep the fractional part so slow tilts still move.
+	_mml_scroll_remainder += y * MML_STICK_SCROLL_SPEED * delta
+	var step := int(_mml_scroll_remainder)
+	if step != 0:
+		_mml_panel.scroll_vertical += step
+		_mml_scroll_remainder -= step
 
 
 func set_focus_neighbours() -> void:

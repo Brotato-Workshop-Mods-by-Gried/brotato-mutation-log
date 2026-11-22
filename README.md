@@ -15,7 +15,7 @@ Each row shows the wave and the trigger (End of wave / Bought / Crate).
 Rows from the current wave are tagged NEW. The log is saved with the run,
 so it survives quitting and resuming, and "retry wave" rolls it back too.
 
-Gamepad: the triggers cycle Primary > Secondary > Mutations; the right stick scrolls.
+Gamepad: R1 moves one tab right, L1 one tab left (Primary, Secondary, Mutations, wrapping around); the right stick scrolls.
 
 ## Files
 - `extensions/singletons/run_data.gd` hooks `RunData.mutate_item()` and `_add_mutation_to_tumor()`
