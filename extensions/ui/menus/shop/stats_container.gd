@@ -5,7 +5,11 @@ extends "res://ui/menus/shop/stats_container.gd"
 # and the end-of-run screen, so the tab shows up on all of them.
 
 const MML_TAB := 2
-const MML_TAB_ICON := "res://items/global/recently_mutated_icon.png"
+const MML_TAB_ICON := "res://items/consumables/mutation_fruit/mutation_fruit.png"  # the mutagen flask
+# The flask only fills x 20-63 / y 9-76 of its 80x80 image: crop the empty border
+# so it can be drawn large on the tab.
+const MML_TAB_ICON_REGION := Rect2(18, 7, 47, 71)
+const MML_TAB_ICON_PADDING := 3  # px between the flask and the tab button's edge
 const MML_FONT := "res://resources/fonts/actual/base/font_22.tres"
 const MML_ROW_ICON_SIZE := 40
 const MML_STICK_SCROLL_SPEED := 900.0
@@ -13,9 +17,9 @@ const MML_STRIKE_THICKNESS := 4.0  # px; the game uses 3.0 for its own mutation 
 const MML_STRIKE_ALPHA := 0.5       # 0 = invisible, 1 = solid; keeps the struck-through text readable
 const MML_STRIKE_BORDER_WIDTH := 1  # px, 0 = no border
 const MML_STRIKE_BORDER_COLOR := Color(0.3, 0.3, 0.3, 0.95)  # thin dark-gray outline around the line
-const MML_BADGE_SIZE := 16                                 # px, red "new mutations" dot
-const MML_BADGE_COLOR := Color(0.9, 0.12, 0.12)
-const MML_BADGE_BORDER_COLOR := Color(0.12, 0.08, 0.08, 0.9)
+const MML_BADGE_SIZE := 18  # px, "new mutations" dot
+# Same green dot the game shows on freshly mutated items (e.g. the Tumor) in the inventory.
+const MML_BADGE_ICON := "res://items/global/recently_mutated_icon.png"
 
 var _mml_tab_button: Button = null
 var _mml_panel: ScrollContainer = null
@@ -79,9 +83,25 @@ func _mml_build_ui() -> void:
 	if _mml_tab_button.has_meta("original_flat"):
 		_mml_tab_button.remove_meta("original_flat")
 	_mml_tab_button.text = ""
-	_mml_tab_button.icon = load(MML_TAB_ICON)
-	if "expand_icon" in _mml_tab_button:
-		_mml_tab_button.expand_icon = true
+	# Draw the flask as a child filling the button instead of Button.icon,
+	# which Godot shrinks to fit inside the button's padding.
+	_mml_tab_button.icon = null
+	var flask := AtlasTexture.new()
+	flask.atlas = load(MML_TAB_ICON)
+	flask.region = MML_TAB_ICON_REGION
+	var flask_rect := TextureRect.new()
+	flask_rect.name = "MMLTabIcon"
+	flask_rect.texture = flask
+	flask_rect.expand = true
+	flask_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	flask_rect.mouse_filter = MOUSE_FILTER_IGNORE
+	flask_rect.anchor_right = 1.0
+	flask_rect.anchor_bottom = 1.0
+	flask_rect.margin_left = MML_TAB_ICON_PADDING
+	flask_rect.margin_top = MML_TAB_ICON_PADDING
+	flask_rect.margin_right = -MML_TAB_ICON_PADDING
+	flask_rect.margin_bottom = -MML_TAB_ICON_PADDING
+	_mml_tab_button.add_child(flask_rect)
 	_mml_tab_button.rect_min_size = Vector2(52, 0)
 	_mml_tab_button.hint_tooltip = "Mutations"
 	_buttons_container.add_child(_mml_tab_button)
@@ -275,18 +295,13 @@ func _mml_on_carousel_index_changed(_index: int) -> void:
 	call_deferred("_mml_update_badges")
 
 
-# Small red circle with a dark outline, sitting on the parent's top-right corner.
+# The game's "recently mutated" dot, sitting on the parent's top-right corner.
 func _mml_make_badge() -> Control:
-	var style := StyleBoxFlat.new()
-	style.bg_color = MML_BADGE_COLOR
-	style.border_color = MML_BADGE_BORDER_COLOR
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(MML_BADGE_SIZE / 2)
-	style.anti_aliasing = true
-
-	var badge := Panel.new()
+	var badge := TextureRect.new()
 	badge.name = "MMLNewBadge"
-	badge.add_stylebox_override("panel", style)
+	badge.texture = load(MML_BADGE_ICON)
+	badge.expand = true
+	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	badge.mouse_filter = MOUSE_FILTER_IGNORE
 	badge.anchor_left = 1.0
 	badge.anchor_right = 1.0

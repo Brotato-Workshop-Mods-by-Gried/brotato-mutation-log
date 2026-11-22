@@ -1,6 +1,6 @@
 # Mutation Log (Brotato, Primal Dread)
 
-Adds a **Mutations** tab (green flask icon) next to PRIMARY / SECONDARY in the
+Adds a **Mutations** tab (mutagen flask icon) next to PRIMARY / SECONDARY in the
 stats panel. It appears on every screen that has that panel: the shop, the
 level-up screen after a wave, the pause menu and the end-of-run screen.
 
@@ -14,7 +14,7 @@ Each mutation of the run is listed, newest first:
 Effect lines use the game's positive / negative colors from the settings
 (green for e.g. "+2 Range", red for e.g. "-10% Damage").
 
-A red dot marks new mutations you haven't looked at yet: on the Mutations
+A green dot (the same one the game puts on freshly mutated items) marks new mutations you haven't looked at yet: on the Mutations
 tab (solo) or on the carousel's right arrow (co-op, per player). It disappears
 as soon as the list has been on screen; this is saved with the run.
 
