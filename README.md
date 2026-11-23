@@ -17,7 +17,8 @@ Entry types:
   The icons show which item **Mutated** and which item the effect was **Copied** from,
   and a gray line shows the mutation scale: "Copied at 34% · Cog: +4 Engineering".
   Copied effects are shrunk to that percentage; it grows the more negative your
-  Evolution is (about 22% at -1, 54% at -20, 100% at -100).
+  Evolution is (game 1.2.0.4: about 18% at -1, 45% at -20, 70% at -58,
+  100% at -130).
 - **A → B**: better-tier replacement (Variant-style mutations)
 - **Tumor grew**: a mutation with nothing to mutate (only the -1 Evolution)
 

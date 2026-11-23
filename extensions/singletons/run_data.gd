@@ -239,9 +239,15 @@ func _add_mutation_to_tumor(copied_effect: Effect, player_index: int, dlc_data) 
 
 # Same rules as the DLC's _scale_copied_effect(): value 0 and "unscaled" keys
 # are copied at 100%, everything else at get_mutation_scale().
+# Since game 1.2.0.4, burn chance effects are scaled through their burn damage
+# (even with value 0). That version is recognized by the effect's new
+# mutation_source_hash field, so the mod stays correct on 1.2.0.3 as well.
 func _mml_copy_scale(effect: Effect, player_index: int, dlc_data) -> float:
 	if dlc_data == null or not dlc_data.has_method("get_mutation_scale"):
 		return -1.0
+	var scales_burning: bool = effect.get("mutation_source_hash") != null and effect is BurnChanceEffect and effect.get("burning_data") != null
+	if scales_burning:
+		return dlc_data.get_mutation_scale(player_index)
 	if effect.value == 0:
 		return 1.0
 	var unscaled = dlc_data.get("mutation_unscaled_keys")
@@ -250,12 +256,24 @@ func _mml_copy_scale(effect: Effect, player_index: int, dlc_data) -> float:
 	return dlc_data.get_mutation_scale(player_index)
 
 
-# The game doesn't remember where a copied effect came from, so look for the
-# item effect it is a copy of: [item, effect], or [] if none is found.
+# The item effect a copied effect came from: [item, effect], or [] if none is found.
 # The copy is marked added_by_mutation, which the game's merge check compares,
 # so compare against a probe with that flag cleared. If several items match,
 # prefer the one whose value, scaled, gives exactly the copied value.
 func _mml_find_copy_source(copied: Effect, scale: float, player_index: int, dlc_data) -> Array:
+	# Game 1.2.0.4+: the copy remembers its source as a hash of the source
+	# effect's serialized data. An exact match identifies the item for sure.
+	# Read with get(): the field doesn't exist on 1.2.0.3 (get() returns null there).
+	var source_hash = copied.get("mutation_source_hash")
+	if source_hash != null and int(source_hash) != Keys.empty_hash:
+		for item in get_player_items(player_index):
+			if dlc_data != null and dlc_data.is_tumor(item):
+				continue
+			for effect in item.effects:
+				if Keys.generate_hash(to_json(effect.serialize())) == int(source_hash):
+					return [item, effect]
+
+	# Older game versions, or the source effect changed since: best match.
 	if dlc_data == null or not dlc_data.has_method("_can_merge_tumor_effects"):
 		return []
 	var probe: Effect = copied.duplicate()
