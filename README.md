@@ -38,8 +38,20 @@ SECONDARY (switch pages with the arrows or L1/R1), showing that player's mutatio
 
 Gamepad: R1 moves one tab right, L1 one tab left (Primary, Secondary, Mutations, wrapping around); the right stick scrolls.
 
+## Tab Manager (optional)
+
+Mutation Log works on its own. If **Tab Manager** (`GriEd-TabManager`) is also
+installed, the Mutations tab is registered through it instead: it then sits in
+the same tab row as other mods' tabs (L1/R1 cycling, `<` `>` scroll arrows when
+the row is full, co-op pages), and Tab Manager draws the green dot. The list
+itself looks the same either way. Tab Manager is an optional dependency, not a
+required one.
+
 ## Files
+- `mod_main.gd` picks the mode: registers the tab with Tab Manager when it is
+  installed, otherwise installs the built-in tab extension
+- `mml_log_view.gd` draws the list (used in both modes)
 - `extensions/singletons/run_data.gd` hooks `RunData.mutate_item()` and `_add_mutation_to_tumor()`
-- `extensions/ui/menus/shop/stats_container.gd` adds the tab and the list
+- `extensions/ui/menus/shop/stats_container.gd` the built-in tab (only without Tab Manager)
 
 Built against Brotato 1.2.0.3 / ModLoader 6.3.0.

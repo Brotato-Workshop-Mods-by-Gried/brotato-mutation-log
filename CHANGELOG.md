@@ -4,6 +4,29 @@ All notable changes to Mutation Log. Newest version first.
 Versions match the Git tags (`v1.0.7`, ...) and the Steam Workshop uploads.
 Each heading says what kind of update it was: Feature, Fix or First release.
 
+## [1.1.0] - 2026-11-27 – Feature: Tab Manager support
+
+### Added
+- **Tab Manager support:** if [Tab Manager](https://steamcommunity.com/sharedfiles/filedetails/?id=3845451096)
+  (`GriEd-TabManager`) is installed, the Mutations tab is added through it
+  instead of by Mutation Log itself. It then shares the tab row, L1/R1
+  cycling, scroll arrows and co-op pages with tabs from other mods, and the
+  green "new mutations" dot is drawn by Tab Manager (also on the row's
+  scroll arrows). Without Tab Manager nothing changes: Mutation Log still
+  adds its own tab and works on its own.
+
+### Changed
+- Tab Manager is listed as an optional dependency in the manifest, so it
+  loads first when present. It is not required.
+- The list drawing moved from `stats_container.gd` into `mml_log_view.gd`,
+  used by both the built-in tab and the Tab Manager tab.
+
+### Fixed
+- Running Mutation Log together with Tab Manager no longer breaks L1/R1
+  tab cycling (only one of them handles the tab row now).
+- The "new mutations" dot updates right away when a run is started, resumed
+  or a wave is retried.
+
 ## [1.0.8] - 2026-11-23 – Fix: Game 1.2.0.4 support
 
 ### Fixed

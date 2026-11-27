@@ -63,6 +63,7 @@ func reset(restart: bool = false) -> void:
 	.reset(restart)
 	mml_mutation_log = [[], [], [], []]
 	mml_seen_counts = [0, 0, 0, 0]
+	_mml_emit_all_changed()
 
 
 func get_state() -> Dictionary:
@@ -96,6 +97,15 @@ func resume_from_state(state: Dictionary) -> void:
 		else:
 			# Save from before 1.0.4: treat everything already logged as seen.
 			mml_seen_counts[i] = mml_mutation_log[i].size()
+	_mml_emit_all_changed()
+
+
+# The whole log was replaced (new run, resumed run, retried wave): lets open
+# lists and "new" dots catch up.
+func _mml_emit_all_changed() -> void:
+	for player_index in mml_mutation_log.size():
+		emit_signal("mml_mutation_logged", player_index)
+		emit_signal("mml_seen_changed", player_index)
 
 
 # --- Trigger context ---------------------------------------------------------
