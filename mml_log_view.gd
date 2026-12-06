@@ -83,24 +83,36 @@ func _mml_make_row(entry: Dictionary) -> Control:
 			var _err = effect_label.connect("resized", self, "_mml_draw_strikethrough", [effect_label])
 			call_deferred("_mml_draw_strikethrough", effect_label)
 
+	# Game 1.2.0.5+: a better-tier replacement also copies one of the old item's
+	# effects onto the Tumor.
+	var has_copy: bool = kind == "copied" or _mml_tier_has_copy(entry)
+	if kind == "tier" and has_copy:
+		var copied_text := _mml_color_effect(str(entry.get("copied_effect", "")), int(entry.get("copied_sign", -1)))
+		text_box.add_child(_mml_make_label("[color=#999999]%s gained:[/color] %s" % [tr("ITEM_TUMOR"), copied_text]))
+
 	# "Copied at 34% · Cog: +4 Engineering" (scale and source of the copied effect).
-	if kind == "copied":
+	if has_copy:
 		var copy_line := _mml_copy_text(entry)
 		if copy_line != "":
 			text_box.add_child(_mml_make_label(copy_line))
 
 	# Before -> now of the Tumor line the copied effect merged into.
-	if kind == "copied":
+	if has_copy:
 		var tumor_line := _mml_tumor_compare_text(entry)
 		if tumor_line != "":
 			text_box.add_child(_mml_make_label(tumor_line))
 	return row
 
 
-# Left side of a row. "Tumor gained" entries with a known source show
-#   [item that mutated]  Mutated
+func _mml_tier_has_copy(entry: Dictionary) -> bool:
+	return str(entry.get("kind", "")) == "tier" and str(entry.get("copied_effect", "")) != ""
+
+
+# Left side of a row. Entries that copied an effect onto the Tumor and know
+# its source show
+#   [item that mutated]  Mutated     (tier: the replacement item)
 #          ↓
-#   [item copied from]   Copied
+#   [item copied from]   Copied      (tier: the replaced item)
 # every other entry shows a single icon. The column has a fixed width so the
 # text of all rows lines up.
 func _mml_make_icon_column(entry: Dictionary, kind: String) -> Control:
@@ -112,8 +124,10 @@ func _mml_make_icon_column(entry: Dictionary, kind: String) -> Control:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var source_icon := str(entry.get("source_icon", ""))
-	if kind == "copied" and source_icon != "":
-		column.add_child(_mml_make_icon(str(entry.get("item_icon", ""))))
+	var has_copy: bool = kind == "copied" or _mml_tier_has_copy(entry)
+	if has_copy and source_icon != "":
+		var top_icon: String = str(entry.get("new_icon", "")) if kind == "tier" else str(entry.get("item_icon", ""))
+		column.add_child(_mml_make_icon(top_icon))
 		column.add_child(_mml_make_small_label("Mutated"))
 		var arrow := MMLDownArrow.new()
 		arrow.rect_min_size = Vector2(MML_ICON_COLUMN_WIDTH, 18)

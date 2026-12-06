@@ -4,6 +4,25 @@ All notable changes to Mutation Log. Newest version first.
 Versions match the Git tags (`v1.0.7`, ...) and the Steam Workshop uploads.
 Each heading says what kind of update it was: Feature, Fix or First release.
 
+## [1.1.1] - 2026-12-06 – Fix: Game 1.2.0.5 / 1.2.0.6 support
+
+### Fixed
+- **Evolution switch (game 1.2.0.5):** the Mutations tab is shown only when
+  Evolution is on for the current run. The game saves the setting with the
+  run, so a resumed run keeps its tab (or stays without one) even if the
+  setting changed in the menu since. Before, the tab was also shown when only
+  Primal Dread was on, and with Evolution off it was always empty.
+- **Better-tier mutations (game 1.2.0.5):** the game now copies one effect of
+  the replaced item onto the Tumor. These rows now show that copy too: "Tumor
+  gained: …", the scale and source ("Copied at X% · Old item: effect") and
+  the Tumor's total before → now. The icon column shows the new item
+  (Mutated) and the replaced item (Copied).
+- The scale of a copied effect is taken from before the mutation, so it stays
+  right when the swapped items change Evolution.
+
+### Changed
+- Manifest: `compatible_game_version` includes 1.2.0.5 and 1.2.0.6.
+
 ## [1.1.0] - 2026-11-27 – Feature: Tab Manager support
 
 ### Added

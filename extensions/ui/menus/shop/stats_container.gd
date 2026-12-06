@@ -67,7 +67,8 @@ func _ready() -> void:
 
 
 func _mml_is_enabled() -> bool:
-	return "primal_dread" in ProgressData.active_update_data and RunData.has_method("mml_get_log")
+	# Evolution on for the run being shown (game 1.2.0.5+ has a switch for it).
+	return RunData.has_method("mml_is_evolution_active") and RunData.mml_is_evolution_active()
 
 
 # --- UI construction ---------------------------------------------------------

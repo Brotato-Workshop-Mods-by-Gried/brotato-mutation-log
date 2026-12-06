@@ -19,7 +19,9 @@ Entry types:
   Copied effects are shrunk to that percentage; it grows the more negative your
   Evolution is (game 1.2.0.4: about 18% at -1, 45% at -20, 70% at -58,
   100% at -130).
-- **A → B**: better-tier replacement (Variant-style mutations)
+- **A → B**: better-tier replacement (Variant-style mutations). Since game
+  1.2.0.5 one of A's effects is also copied onto the Tumor. The row then shows it
+  like a "Tumor gained" entry (copied effect, scale, source = A, Tumor before → now)
 - **Tumor grew**: a mutation with nothing to mutate (only the -1 Evolution)
 
 Effect lines use the game's positive / negative colors from the settings
@@ -35,6 +37,10 @@ and "retry wave" rolls it back too.
 
 Co-op: each player's stats carousel gets an extra MUTATIONS page after
 SECONDARY (switch pages with the arrows or L1/R1), showing that player's mutations.
+
+The tab is only shown when **Evolution** is on for the current run (game 1.2.0.5
+lets you turn it off in Item Sets; the setting is saved with the run, so a
+resumed run keeps its own setting).
 
 Gamepad: R1 moves one tab right, L1 one tab left (Primary, Secondary, Mutations, wrapping around); the right stick scrolls.
 
@@ -54,4 +60,4 @@ required one.
 - `extensions/singletons/run_data.gd` hooks `RunData.mutate_item()` and `_add_mutation_to_tumor()`
 - `extensions/ui/menus/shop/stats_container.gd` the built-in tab (only without Tab Manager)
 
-Built against Brotato 1.2.0.3 / ModLoader 6.3.0.
+Built against Brotato 1.2.0.3 / ModLoader 6.3.0; supports 1.2.0.4, 1.2.0.5 and 1.2.0.6.

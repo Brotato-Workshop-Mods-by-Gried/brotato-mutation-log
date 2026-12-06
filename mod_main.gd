@@ -106,7 +106,8 @@ func _mml_is_available() -> bool:
 	# Called when a stats panel is created. Also a safe moment to make sure the
 	# RunData signals are connected and the dots match the (maybe resumed) run.
 	_mml_connect_run_data()
-	return "primal_dread" in ProgressData.active_update_data and RunData.has_method("mml_get_log")
+	# Evolution on for the run being shown (game 1.2.0.5+ has a switch for it).
+	return RunData.has_method("mml_is_evolution_active") and RunData.mml_is_evolution_active()
 
 
 func _mml_build(container: VBoxContainer, player_index: int) -> void:
